@@ -92,3 +92,145 @@ async def detect_image(
   except Exception as e:
     raise HTTPException(status_code=500, detail=str(e))
 
+import os
+import tempfile
+import shutil
+from collections import Counter
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
+
+
+@app.post("/api/detect/video")
+def detect_video(
+    file: UploadFile = File(...),
+    confidence: float = 0.25
+):
+    if file.content_type != "video/mp4":
+        raise HTTPException(
+            status_code=400,
+            detail="Only MP4 videos are supported."
+        )
+
+    if not 0 <= confidence <= 1:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid confidence."
+        )
+
+    temp_dir = tempfile.mkdtemp()
+    input_path = os.path.join(temp_dir, "input.mp4")
+    output_path = os.path.join(temp_dir, "output.mp4")
+
+    cap = None
+    writer = None
+    counts = Counter()
+
+    try:
+        contents = file.file.read(20 * 1024 * 1024 + 1)
+
+        if len(contents) > 20 * 1024 * 1024:
+            raise HTTPException(
+                status_code=413,
+                detail="Video must be under 20 MB."
+            )
+
+        with open(input_path, "wb") as f:
+            f.write(contents)
+
+        cap = cv2.VideoCapture(input_path)
+
+        if not cap.isOpened():
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot open video."
+            )
+
+        fps = cap.get(cv2.CAP_PROP_FPS)
+
+        if not 1 <= fps <= 60:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid video FPS."
+            )
+
+        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+
+        if width <= 0 or height <= 0 or width > 1280 or height > 720:
+            raise HTTPException(
+                status_code=400,
+                detail="Maximum resolution is 1280x720."
+            )
+
+        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+
+        writer = cv2.VideoWriter(
+            output_path,
+            fourcc,
+            fps,
+            (width, height)
+        )
+
+        if not writer.isOpened():
+            raise HTTPException(
+                status_code=500,
+                detail="Cannot create output video."
+            )
+
+        frames = 0
+
+        while True:
+            ret, frame = cap.read()
+
+            if not ret:
+                break
+
+            if frames >= int(fps * 10):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Maximum video duration is 10 seconds."
+                )
+
+            results = model(frame, conf=confidence)
+            result = results[0]
+
+            for box in result.boxes:
+                class_id = int(box.cls[0])
+                counts[result.names[class_id]] += 1
+
+            annotated_frame = result.plot()
+            writer.write(annotated_frame)
+
+            frames += 1
+
+        cap.release()
+        writer.release()
+
+        if frames == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Video contains no valid frames."
+            )
+
+        return FileResponse(
+            output_path,
+            media_type="video/mp4",
+            filename="detected_video.mp4",
+            headers={
+                "X-Processed-Frames": str(frames),
+                "X-Total-Detections": str(sum(counts.values()))
+            },
+            background=BackgroundTask(
+                shutil.rmtree, temp_dir, ignore_errors=True
+            )
+        )
+
+    except Exception:
+        if cap is not None:
+            cap.release()
+
+        if writer is not None:
+            writer.release()
+
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        raise

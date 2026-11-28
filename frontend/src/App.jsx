@@ -1,3 +1,4 @@
+import VideoDetection from "./VideoDetection";
 import React, { useState, useRef } from 'react';
 import axios from 'axios';
 
@@ -45,7 +46,7 @@ const css = `
 @media (max-width:860px) { .od-grid { grid-template-columns:1fr; } .od-views { grid-template-columns:1fr; } }
 `;
 
-function App() {
+function ImageDetection() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [resultImage, setResultImage] = useState(null);
@@ -205,6 +206,50 @@ function App() {
         </div>
       </div>
     </div>
+  );
+}
+
+function App() {
+  const [mode, setMode] = useState("image");
+
+  const buttonStyle = (active) => ({
+    padding: "12px 25px",
+    margin: "5px",
+    border: "1px solid #0f766e",
+    borderRadius: "8px",
+    background: active ? "#0f766e" : "white",
+    color: active ? "white" : "#0f766e",
+    cursor: "pointer",
+    fontSize: "16px"
+  });
+
+  return (
+    <>
+      <div style={{
+        textAlign: "center",
+        padding: "20px"
+      }}>
+
+        <button
+          style={buttonStyle(mode === "image")}
+          onClick={() => setMode("image")}
+        >
+          Nhận diện hình ảnh
+        </button>
+
+        <button
+          style={buttonStyle(mode === "video")}
+          onClick={() => setMode("video")}
+        >
+          Nhận diện video
+        </button>
+
+      </div>
+
+      {mode === "image"
+        ? <ImageDetection />
+        : <VideoDetection />}
+    </>
   );
 }
 
