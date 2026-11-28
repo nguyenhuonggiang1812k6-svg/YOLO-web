@@ -86,17 +86,20 @@ function App() {
 
     setLoading(true);
     setError(null);
-    const formData = new FormData();
-    formData.append("file", selectedFile);
-    formData.append("conf_threshold", confidence);
+  const formData = new FormData();
+  formData.append("file", selectedFile);
 
-    try {
-      const response = await axios.post("http://127.0.0.1:8000/detect", formData, {
-        headers: { "Content-Type": "multipart/form-data" }
-      });
+  try {
+  const response = await axios.post(
+    "/api/detect/image",
+    formData,
+    {
+      params: { confidence: confidence }
+    }
+  );
 
-      setResultImage(response.data.image_result);
-      setInferenceTime(response.data.time);
+  setResultImage(response.data.annotated_image_base64);
+  setInferenceTime(response.data.processing_time_seconds);
     } catch (error) {
       console.error("Lỗi khi kết nối Backend:", error);
       setError("Không thể kết nối đến Backend hoặc xử lý thất bại! Hãy đảm bảo FastAPI đang chạy ở port 8000.");
