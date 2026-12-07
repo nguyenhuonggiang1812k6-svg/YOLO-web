@@ -1,11 +1,13 @@
 import base64
 import os
 import shutil
+import subprocess
 import tempfile
 import time
 from collections import Counter
 
 import cv2
+import imageio_ffmpeg
 import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,6 +25,26 @@ CORS_ORIGINS = [
     ).split(",")
     if origin.strip()
 ]
+
+def transcode_to_h264(src: str, dst: str) -> None:
+    """Re-encode an OpenCV mp4v file to H.264 so browsers can play it."""
+    result = subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(),
+            "-y", "-loglevel", "error",
+            "-i", src,
+            "-c:v", "libx264", "-preset", "veryfast",
+            "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+            "-an", dst,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise HTTPException(
+            status_code=500, detail="Could not encode output video."
+        )
+
 
 app = FastAPI(
     title="YOLO Web Application API",
@@ -243,8 +265,11 @@ def detect_video(
                 detail="Video contains no valid frames."
             )
 
+        playable_path = os.path.join(temp_dir, "output_h264.mp4")
+        transcode_to_h264(output_path, playable_path)
+
         return FileResponse(
-            output_path,
+            playable_path,
             media_type="video/mp4",
             filename="detected_video.mp4",
             headers={

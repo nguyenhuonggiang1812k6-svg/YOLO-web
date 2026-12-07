@@ -117,3 +117,46 @@ def test_cors_allows_frontend_origin(client):
 def test_cors_blocks_other_origin(client):
     response = _preflight(client, "http://evil.example")
     assert "access-control-allow-origin" not in response.headers
+
+
+def _make_mp4(path, frames=10, fps=10):
+    import cv2
+    from ultralytics.utils import ASSETS
+
+    img = cv2.resize(cv2.imread(str(ASSETS / "bus.jpg")), (320, 240))
+    writer = cv2.VideoWriter(
+        str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (320, 240)
+    )
+    for _ in range(frames):
+        writer.write(img)
+    writer.release()
+    return path.read_bytes()
+
+
+def _video_codec(path):
+    import subprocess
+
+    import imageio_ffmpeg
+
+    probe = subprocess.run(
+        [imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-i", str(path)],
+        capture_output=True,
+        text=True,
+    )
+    return probe.stderr
+
+
+def test_detect_video_returns_browser_playable_h264(client, tmp_path):
+    clip = _make_mp4(tmp_path / "clip.mp4")
+    response = client.post(
+        "/api/detect/video",
+        files={"file": ("clip.mp4", clip, "video/mp4")},
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "video/mp4"
+    assert response.headers["x-processed-frames"] == "10"
+    out = tmp_path / "out.mp4"
+    out.write_bytes(response.content)
+    info = _video_codec(out)
+    assert "Video: h264" in info
+    assert "yuv420p" in info
