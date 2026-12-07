@@ -1,5 +1,6 @@
 import base64
 import io
+import time
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile, status
@@ -33,6 +34,11 @@ async def health_check():
 async def detect_image(
     file: UploadFile = File(...), confidence: float = 0.25
 ):
+  if not 0 <= confidence <= 1:
+    raise HTTPException(
+        status_code=400, detail="Confidence must be between 0 and 1."
+    )
+
   if file.content_type not in ["image/jpeg", "image/png", "image/jpg"]:
     raise HTTPException(
         status_code=400,
@@ -43,6 +49,9 @@ async def detect_image(
 
   try:
     contents = await file.read()
+    if not contents:
+      raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
     nparr = np.frombuffer(contents, np.uint8)
     img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
 
@@ -50,8 +59,6 @@ async def detect_image(
       raise HTTPException(
           status_code=400, detail="Could not decode image file."
       )
-
-    import time
 
     start_time = time.time()
     results = model(img, conf=confidence)
@@ -89,6 +96,8 @@ async def detect_image(
         "annotated_image_base64": encoded_b64,
     })
 
+  except HTTPException:
+    raise
   except Exception as e:
     raise HTTPException(status_code=500, detail=str(e))
 

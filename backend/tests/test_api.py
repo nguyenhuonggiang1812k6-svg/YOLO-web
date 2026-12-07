@@ -32,3 +32,27 @@ def test_detect_image_rejects_text_file(client):
         files={"file": ("notes.txt", b"hello", "text/plain")},
     )
     assert response.status_code == 400
+
+
+def test_detect_image_corrupt_returns_400(client):
+    response = client.post(
+        "/api/detect/image",
+        files={"file": ("broken.jpg", b"not an image", "image/jpeg")},
+    )
+    assert response.status_code == 400
+
+
+def test_detect_image_empty_returns_400(client):
+    response = client.post(
+        "/api/detect/image",
+        files={"file": ("empty.jpg", b"", "image/jpeg")},
+    )
+    assert response.status_code == 400
+
+
+def test_detect_image_bad_confidence_returns_400(client, bus_jpg_bytes):
+    response = client.post(
+        "/api/detect/image?confidence=1.5",
+        files={"file": ("bus.jpg", bus_jpg_bytes, "image/jpeg")},
+    )
+    assert response.status_code == 400
