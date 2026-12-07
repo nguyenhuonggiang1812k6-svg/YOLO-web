@@ -1,4 +1,5 @@
 import base64
+import os
 
 
 def test_health_ok(client):
@@ -59,11 +60,20 @@ def test_detect_image_bad_confidence_returns_400(client, bus_jpg_bytes):
 
 
 def test_settings_defaults():
-    import main
+    # Run in a clean subprocess so exported env vars cannot affect the result.
+    import subprocess
+    import sys
 
-    assert main.MODEL_NAME == "yolov8n.pt"
-    assert main.CONFIDENCE_DEFAULT == 0.25
-    assert main.MAX_UPLOAD_BYTES == 20 * 1024 * 1024
+    code = (
+        "import main;"
+        "print(main.MODEL_NAME, main.CONFIDENCE_DEFAULT, main.MAX_UPLOAD_BYTES)"
+    )
+    clean_env = {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "")}
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        env=clean_env, capture_output=True, text=True, check=True,
+    ).stdout.split()[-3:]
+    assert out == ["yolov8n.pt", "0.25", str(20 * 1024 * 1024)]
 
 
 def test_detect_image_too_large_returns_413(client, bus_jpg_bytes, monkeypatch):
