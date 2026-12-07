@@ -1,11 +1,29 @@
 import base64
 import io
+import os
+import shutil
+import tempfile
+import time
+from collections import Counter
+
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.background import BackgroundTask
 from ultralytics import YOLO
+
+MODEL_NAME = os.getenv("MODEL_NAME", "yolov8n.pt")
+CONFIDENCE_DEFAULT = float(os.getenv("CONFIDENCE_DEFAULT", "0.25"))
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_SIZE_MB", "20")) * 1024 * 1024
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS", "http://localhost:5173,http://localhost:3000"
+    ).split(",")
+    if origin.strip()
+]
 
 app = FastAPI(
     title="YOLO Web Application API",
@@ -15,13 +33,14 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Processed-Frames", "X-Total-Detections"],
 )
 
-model = YOLO("yolov8n.pt")
+model = YOLO(MODEL_NAME)
 
 
 @app.get("/health", status_code=status.HTTP_200_OK)
@@ -31,8 +50,16 @@ async def health_check():
 
 @app.post("/api/detect/image")
 async def detect_image(
-    file: UploadFile = File(...), confidence: float = 0.25
+    file: UploadFile = File(...), confidence: float | None = None
 ):
+  if confidence is None:
+    confidence = CONFIDENCE_DEFAULT
+
+  if not 0 <= confidence <= 1:
+    raise HTTPException(
+        status_code=400, detail="Confidence must be between 0 and 1."
+    )
+
   if file.content_type not in ["image/jpeg", "image/png", "image/jpg"]:
     raise HTTPException(
         status_code=400,
@@ -42,7 +69,15 @@ async def detect_image(
     )
 
   try:
-    contents = await file.read()
+    contents = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(contents) > MAX_UPLOAD_BYTES:
+      raise HTTPException(
+          status_code=413,
+          detail=f"File must be under {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
+      )
+    if not contents:
+      raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
     nparr = np.frombuffer(contents, np.uint8)
     img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
 
@@ -50,8 +85,6 @@ async def detect_image(
       raise HTTPException(
           status_code=400, detail="Could not decode image file."
       )
-
-    import time
 
     start_time = time.time()
     results = model(img, conf=confidence)
@@ -89,22 +122,21 @@ async def detect_image(
         "annotated_image_base64": encoded_b64,
     })
 
+  except HTTPException:
+    raise
   except Exception as e:
     raise HTTPException(status_code=500, detail=str(e))
 
-import os
-import tempfile
-import shutil
-from collections import Counter
-from fastapi.responses import FileResponse
-from starlette.background import BackgroundTask
 
 
 @app.post("/api/detect/video")
 def detect_video(
     file: UploadFile = File(...),
-    confidence: float = 0.25
+    confidence: float | None = None
 ):
+    if confidence is None:
+        confidence = CONFIDENCE_DEFAULT
+
     if file.content_type != "video/mp4":
         raise HTTPException(
             status_code=400,
@@ -126,12 +158,12 @@ def detect_video(
     counts = Counter()
 
     try:
-        contents = file.file.read(20 * 1024 * 1024 + 1)
+        contents = file.file.read(MAX_UPLOAD_BYTES + 1)
 
-        if len(contents) > 20 * 1024 * 1024:
+        if len(contents) > MAX_UPLOAD_BYTES:
             raise HTTPException(
                 status_code=413,
-                detail="Video must be under 20 MB."
+                detail=f"Video must be under {MAX_UPLOAD_BYTES // (1024 * 1024)} MB."
             )
 
         with open(input_path, "wb") as f:
