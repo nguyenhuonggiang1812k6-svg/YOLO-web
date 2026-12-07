@@ -4,3 +4,4 @@ ultralytics
 python-multipart
 opencv-python
 numpy
+imageio-ffmpeg
