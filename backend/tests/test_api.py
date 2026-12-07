@@ -56,3 +56,54 @@ def test_detect_image_bad_confidence_returns_400(client, bus_jpg_bytes):
         files={"file": ("bus.jpg", bus_jpg_bytes, "image/jpeg")},
     )
     assert response.status_code == 400
+
+
+def test_settings_defaults():
+    import main
+
+    assert main.MODEL_NAME == "yolov8n.pt"
+    assert main.CONFIDENCE_DEFAULT == 0.25
+    assert main.MAX_UPLOAD_BYTES == 20 * 1024 * 1024
+
+
+def test_detect_image_too_large_returns_413(client, bus_jpg_bytes, monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 1000)
+    response = client.post(
+        "/api/detect/image",
+        files={"file": ("bus.jpg", bus_jpg_bytes, "image/jpeg")},
+    )
+    assert response.status_code == 413
+
+
+def test_detect_image_uses_default_confidence(client, bus_jpg_bytes, monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "CONFIDENCE_DEFAULT", 0.99)
+    response = client.post(
+        "/api/detect/image",
+        files={"file": ("bus.jpg", bus_jpg_bytes, "image/jpeg")},
+    )
+    assert response.status_code == 200
+    assert all(d["confidence"] >= 0.99 for d in response.json()["detections"])
+
+
+def _preflight(client, origin):
+    return client.options(
+        "/api/detect/image",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+
+
+def test_cors_allows_frontend_origin(client):
+    response = _preflight(client, "http://localhost:5173")
+    assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+def test_cors_blocks_other_origin(client):
+    response = _preflight(client, "http://evil.example")
+    assert "access-control-allow-origin" not in response.headers

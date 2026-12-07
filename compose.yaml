@@ -10,7 +10,8 @@ services:
     environment:
       - MODEL_NAME=${MODEL_NAME:-yolov8n.pt}
       - CONFIDENCE_DEFAULT=${CONFIDENCE_DEFAULT:-0.25}
-      - MAX_UPLOAD_SIZE_MB=${MAX_UPLOAD_SIZE_MB:-25}
+      - MAX_UPLOAD_SIZE_MB=${MAX_UPLOAD_SIZE_MB:-20}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
     networks:
       - yolo-net
 
