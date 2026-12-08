@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
+import { API_BASE } from "./api";
 
 export default function VideoDetection() {
   const [file, setFile] = useState(null);
@@ -66,7 +67,7 @@ export default function VideoDetection() {
 
     try {
       const response = await axios.post(
-        "/api/detect/video",
+        `${API_BASE}/api/detect/video`,
         formData,
         {
           params: { confidence },

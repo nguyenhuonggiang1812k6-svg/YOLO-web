@@ -1,6 +1,7 @@
 import VideoDetection from "./VideoDetection";
 import React, { useState, useRef } from 'react';
 import axios from 'axios';
+import { API_BASE } from './api';
 
 const css = `
 .od { --bg:#eef1ee; --panel:#fff; --ink:#18241f; --muted:#5d6b64; --line:#d7ded9; --accent:#0f766e; --accent-d:#0b5a54; --warn:#b42318;
@@ -92,7 +93,7 @@ function ImageDetection() {
 
   try {
   const response = await axios.post(
-    "/api/detect/image",
+    `${API_BASE}/api/detect/image`,
     formData,
     {
       params: { confidence: confidence }
