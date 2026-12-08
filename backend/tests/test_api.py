@@ -160,3 +160,45 @@ def test_detect_video_returns_browser_playable_h264(client, tmp_path):
     info = _video_codec(out)
     assert "Video: h264" in info
     assert "yuv420p" in info
+
+
+def test_video_settings_defaults():
+    import subprocess
+    import sys
+
+    code = "import main; print(main.MAX_VIDEO_SECONDS, main.VIDEO_FRAME_STEP)"
+    clean_env = {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "")}
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        env=clean_env, capture_output=True, text=True, check=True,
+    ).stdout.split()[-2:]
+    assert out == ["10", "1"]
+
+
+def test_detect_video_rejects_longer_than_max_seconds(client, tmp_path, monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "MAX_VIDEO_SECONDS", 1)
+    clip = _make_mp4(tmp_path / "long.mp4", frames=20, fps=10)
+    response = client.post(
+        "/api/detect/video",
+        files={"file": ("long.mp4", clip, "video/mp4")},
+    )
+    assert response.status_code == 400
+    assert "1 seconds" in response.json()["detail"]
+
+
+def test_detect_video_frame_step_skips_frames(client, tmp_path, monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "VIDEO_FRAME_STEP", 3)
+    clip = _make_mp4(tmp_path / "clip.mp4", frames=10, fps=10)
+    response = client.post(
+        "/api/detect/video",
+        files={"file": ("clip.mp4", clip, "video/mp4")},
+    )
+    assert response.status_code == 200
+    assert response.headers["x-processed-frames"] == "4"
+    out = tmp_path / "out.mp4"
+    out.write_bytes(response.content)
+    assert "Video: h264" in _video_codec(out)

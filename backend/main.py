@@ -18,6 +18,9 @@ from ultralytics import YOLO
 MODEL_NAME = os.getenv("MODEL_NAME", "yolov8n.pt")
 CONFIDENCE_DEFAULT = float(os.getenv("CONFIDENCE_DEFAULT", "0.25"))
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_SIZE_MB", "20")) * 1024 * 1024
+MAX_VIDEO_SECONDS = int(os.getenv("MAX_VIDEO_SECONDS", "10"))
+# Run YOLO on every Nth frame only: keeps short videos fast on a slow cloud CPU.
+VIDEO_FRAME_STEP = max(1, int(os.getenv("VIDEO_FRAME_STEP", "1")))
 CORS_ORIGINS = [
     origin.strip()
     for origin in os.getenv(
@@ -217,10 +220,12 @@ def detect_video(
 
         fourcc = cv2.VideoWriter_fourcc(*"mp4v")
 
+        step = max(1, VIDEO_FRAME_STEP)
+
         writer = cv2.VideoWriter(
             output_path,
             fourcc,
-            fps,
+            max(1.0, fps / step),
             (width, height)
         )
 
@@ -231,6 +236,7 @@ def detect_video(
             )
 
         frames = 0
+        source_frames = 0
 
         while True:
             ret, frame = cap.read()
@@ -238,11 +244,16 @@ def detect_video(
             if not ret:
                 break
 
-            if frames >= int(fps * 10):
+            if source_frames >= int(fps * MAX_VIDEO_SECONDS):
                 raise HTTPException(
                     status_code=400,
-                    detail="Maximum video duration is 10 seconds."
+                    detail=f"Maximum video duration is {MAX_VIDEO_SECONDS} seconds."
                 )
+
+            source_frames += 1
+
+            if (source_frames - 1) % step != 0:
+                continue
 
             results = model(frame, conf=confidence)
             result = results[0]
