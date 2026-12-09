@@ -202,3 +202,18 @@ def test_detect_video_frame_step_skips_frames(client, tmp_path, monkeypatch):
     out = tmp_path / "out.mp4"
     out.write_bytes(response.content)
     assert "Video: h264" in _video_codec(out)
+
+
+def test_limits_endpoint_reports_current_settings(client, monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 10 * 1024 * 1024)
+    monkeypatch.setattr(main, "MAX_VIDEO_SECONDS", 5)
+    response = client.get("/api/limits")
+    assert response.status_code == 200
+    assert response.json() == {
+        "max_upload_mb": 10,
+        "max_video_seconds": 5,
+        "max_video_width": 1280,
+        "max_video_height": 720,
+    }

@@ -21,6 +21,8 @@ MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_SIZE_MB", "20")) * 1024 * 1024
 MAX_VIDEO_SECONDS = int(os.getenv("MAX_VIDEO_SECONDS", "10"))
 # Run YOLO on every Nth frame only: keeps short videos fast on a slow cloud CPU.
 VIDEO_FRAME_STEP = max(1, int(os.getenv("VIDEO_FRAME_STEP", "1")))
+MAX_VIDEO_WIDTH = 1280
+MAX_VIDEO_HEIGHT = 720
 CORS_ORIGINS = [
     origin.strip()
     for origin in os.getenv(
@@ -70,6 +72,17 @@ model = YOLO(MODEL_NAME)
 @app.get("/health", status_code=status.HTTP_200_OK)
 async def health_check():
   return {"status": "healthy"}
+
+
+@app.get("/api/limits")
+async def limits():
+    """Current upload limits, so the frontend can show the right numbers."""
+    return {
+        "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024),
+        "max_video_seconds": MAX_VIDEO_SECONDS,
+        "max_video_width": MAX_VIDEO_WIDTH,
+        "max_video_height": MAX_VIDEO_HEIGHT,
+    }
 
 
 @app.post("/api/detect/image")
@@ -212,10 +225,10 @@ def detect_video(
         width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
-        if width <= 0 or height <= 0 or width > 1280 or height > 720:
+        if width <= 0 or height <= 0 or width > MAX_VIDEO_WIDTH or height > MAX_VIDEO_HEIGHT:
             raise HTTPException(
                 status_code=400,
-                detail="Maximum resolution is 1280x720."
+                detail=f"Maximum resolution is {MAX_VIDEO_WIDTH}x{MAX_VIDEO_HEIGHT}."
             )
 
         fourcc = cv2.VideoWriter_fourcc(*"mp4v")

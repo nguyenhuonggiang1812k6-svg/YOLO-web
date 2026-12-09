@@ -11,6 +11,20 @@ export default function VideoDetection() {
   const [error, setError] = useState("");
   const [frames, setFrames] = useState(0);
   const [detections, setDetections] = useState(0);
+  // Giới hạn lấy từ backend (trên cloud nhỏ hơn ở máy); giá trị mặc định = chạy ở máy
+  const [limits, setLimits] = useState({
+    max_upload_mb: 20,
+    max_video_seconds: 10,
+    max_video_width: 1280,
+    max_video_height: 720,
+  });
+
+  useEffect(() => {
+    axios
+      .get(`${API_BASE}/api/limits`)
+      .then((res) => setLimits(res.data))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -41,8 +55,8 @@ export default function VideoDetection() {
       return;
     }
 
-    if (selected.size > 20 * 1024 * 1024) {
-      setError("Video không được vượt quá 20 MB.");
+    if (selected.size > limits.max_upload_mb * 1024 * 1024) {
+      setError(`Video không được vượt quá ${limits.max_upload_mb} MB.`);
       return;
     }
 
@@ -123,7 +137,10 @@ export default function VideoDetection() {
 
       <h1>Nhận diện vật thể trong video</h1>
 
-      <p>MP4, tối đa 10 giây, 20 MB và 1280×720.</p>
+      <p>
+        MP4, tối đa {limits.max_video_seconds} giây, {limits.max_upload_mb} MB
+        và {limits.max_video_width}×{limits.max_video_height}.
+      </p>
 
       <input
         type="file"

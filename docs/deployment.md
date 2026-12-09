@@ -4,7 +4,7 @@
 
 | Dịch vụ | Loại | Gói | Ghi chú |
 |---|---|---|---|
-| `yolo-web-backend` | Web Service (Docker, thư mục `backend/`) | Free, Singapore | FastAPI + YOLOv8n, health check `/health` |
+| `yolo-web-backend` | Web Service (Docker, thư mục `backend/`) | Free, Singapore | FastAPI + YOLOv8n, health check `/health`, giới hạn hiện tại ở `/api/limits` |
 | `yolo-web-frontend` | Static Site (thư mục `frontend/`) | Free (CDN) | React build bằng `npm ci && npm run build`, xuất bản `dist/` |
 
 ## Triển khai lần đầu
