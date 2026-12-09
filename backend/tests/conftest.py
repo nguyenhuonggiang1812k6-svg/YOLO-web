@@ -1,8 +1,10 @@
 import pytest
 from fastapi.testclient import TestClient
-from ultralytics.utils import ASSETS
+from pathlib import Path
 
 import main
+
+ASSETS = Path(__file__).parent / "assets"
 
 
 @pytest.fixture(scope="session")

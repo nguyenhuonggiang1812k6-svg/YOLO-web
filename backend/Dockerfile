@@ -1,9 +1,7 @@
 FROM python:3.10-slim
 
-# Cài đặt thư viện hệ thống cần thiết cho OpenCV/YOLO và curl cho healthcheck
+# curl cho healthcheck (OpenCV bản headless không cần thư viện đồ hoạ)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgl1 \
-    libglib2.0-0 \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -13,22 +11,15 @@ RUN useradd -m -u 1000 appuser
 WORKDIR /app
 
 # Tận dụng cache layer Docker bằng cách copy dependencies trước
-# Cài torch bản CPU trước: nhỏ hơn bản CUDA rất nhiều (Render không có GPU)
-RUN pip install --no-cache-dir torch torchvision \
-    --index-url https://download.pytorch.org/whl/cpu
-
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy toàn bộ mã nguồn backend
+# Copy mã nguồn backend và model yolov8n.onnx (chạy bằng ONNX Runtime, không cần torch)
 COPY . .
 
 # Cấp quyền cho appuser
 RUN chown -R appuser:appuser /app
 USER appuser
-
-# Tải sẵn model vào image để lúc khởi động trên cloud không phải tải lại
-RUN python -c "from ultralytics import YOLO; YOLO('yolov8n.pt')"
 
 EXPOSE 8000
 

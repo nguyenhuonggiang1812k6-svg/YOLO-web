@@ -73,7 +73,7 @@ def test_settings_defaults():
         [sys.executable, "-c", code],
         env=clean_env, capture_output=True, text=True, check=True,
     ).stdout.split()[-3:]
-    assert out == ["yolov8n.pt", "0.25", str(20 * 1024 * 1024)]
+    assert out == ["yolov8n.onnx", "0.25", str(20 * 1024 * 1024)]
 
 
 def test_detect_image_too_large_returns_413(client, bus_jpg_bytes, monkeypatch):
@@ -121,7 +121,9 @@ def test_cors_blocks_other_origin(client):
 
 def _make_mp4(path, frames=10, fps=10):
     import cv2
-    from ultralytics.utils import ASSETS
+    from pathlib import Path
+
+    ASSETS = Path(__file__).parent / "assets"
 
     img = cv2.resize(cv2.imread(str(ASSETS / "bus.jpg")), (320, 240))
     writer = cv2.VideoWriter(

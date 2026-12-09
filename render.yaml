@@ -13,7 +13,7 @@ services:
     autoDeployTrigger: checksPass
     envVars:
       - key: MODEL_NAME
-        value: yolov8n.pt
+        value: yolov8n.onnx
       - key: CONFIDENCE_DEFAULT
         value: "0.25"
       - key: MAX_UPLOAD_SIZE_MB

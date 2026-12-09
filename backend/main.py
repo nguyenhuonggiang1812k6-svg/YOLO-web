@@ -13,9 +13,10 @@ from fastapi import FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
-from ultralytics import YOLO
 
-MODEL_NAME = os.getenv("MODEL_NAME", "yolov8n.pt")
+from detector import Detector
+
+MODEL_NAME = os.getenv("MODEL_NAME", "yolov8n.onnx")
 CONFIDENCE_DEFAULT = float(os.getenv("CONFIDENCE_DEFAULT", "0.25"))
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_SIZE_MB", "20")) * 1024 * 1024
 MAX_VIDEO_SECONDS = int(os.getenv("MAX_VIDEO_SECONDS", "10"))
@@ -66,7 +67,9 @@ app.add_middleware(
     expose_headers=["X-Processed-Frames", "X-Total-Detections"],
 )
 
-model = YOLO(MODEL_NAME)
+model = Detector(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), MODEL_NAME)
+)
 
 
 @app.get("/health", status_code=status.HTTP_200_OK)
@@ -124,30 +127,25 @@ async def detect_image(
       )
 
     start_time = time.time()
-    results = model(img, conf=confidence)
+    dets = model.detect(img, conf=confidence)
     processing_time = time.time() - start_time
 
-    result = results[0]
-    detections = []
-    class_names = result.names
+    detections = [
+        {
+            "class_id": d.class_id,
+            "class_name": d.class_name,
+            "confidence": round(d.confidence, 4),
+            "box": {
+                "xmin": round(d.box[0], 2),
+                "ymin": round(d.box[1], 2),
+                "xmax": round(d.box[2], 2),
+                "ymax": round(d.box[3], 2),
+            },
+        }
+        for d in dets
+    ]
 
-    for box in result.boxes:
-      cls_id = int(box.cls[0])
-      conf = float(box.conf[0])
-      xyxy = box.xyxy[0].tolist()
-      detections.append({
-          "class_id": cls_id,
-          "class_name": class_names[cls_id],
-          "confidence": round(conf, 4),
-          "box": {
-              "xmin": round(xyxy[0], 2),
-              "ymin": round(xyxy[1], 2),
-              "xmax": round(xyxy[2], 2),
-              "ymax": round(xyxy[3], 2),
-          },
-      })
-
-    annotated_img = result.plot()
+    annotated_img = model.annotate(img, dets)
     _, encoded_img = cv2.imencode(".jpg", annotated_img)
     encoded_b64 = base64.b64encode(encoded_img).decode("utf-8")
 
@@ -268,14 +266,10 @@ def detect_video(
             if (source_frames - 1) % step != 0:
                 continue
 
-            results = model(frame, conf=confidence)
-            result = results[0]
+            dets = model.detect(frame, conf=confidence)
+            counts.update(d.class_name for d in dets)
 
-            for box in result.boxes:
-                class_id = int(box.cls[0])
-                counts[result.names[class_id]] += 1
-
-            annotated_frame = result.plot()
+            annotated_frame = model.annotate(frame, dets)
             writer.write(annotated_frame)
 
             frames += 1

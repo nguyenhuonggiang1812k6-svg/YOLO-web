@@ -26,7 +26,7 @@
 
 | Biến | Dịch vụ | Giá trị trên Render | Mặc định ở máy | Ý nghĩa |
 |---|---|---|---|---|
-| `MODEL_NAME` | backend | `yolov8n.pt` | `yolov8n.pt` | Model YOLO (bản nhỏ nhất) |
+| `MODEL_NAME` | backend | `yolov8n.onnx` | `yolov8n.onnx` | File model YOLO (ONNX) trong thư mục `backend/` |
 | `CONFIDENCE_DEFAULT` | backend | `0.25` | `0.25` | Ngưỡng tin cậy mặc định |
 | `MAX_UPLOAD_SIZE_MB` | backend | `10` | `20` | File lớn hơn bị trả lỗi 413 |
 | `MAX_VIDEO_SECONDS` | backend | `5` | `10` | Video dài hơn bị trả lỗi 400 |
@@ -49,9 +49,21 @@ Render gọi `/health` của backend. Bản mới chỉ nhận traffic khi `/hea
 - **Cách nhanh:** dashboard → dịch vụ → **Events** → chọn một lần deploy cũ đang tốt → **Rollback**. Lưu ý: rollback sẽ tắt auto-deploy của dịch vụ đó, nhớ bật lại sau khi sửa xong.
 - **Cách qua Git:** trên GitHub mở PR đã gây lỗi → **Revert** → merge PR revert. CI chạy xanh thì Render tự triển khai lại bản đúng.
 
+## Model và bộ nhớ
+
+Backend chạy YOLOv8n bằng **ONNX Runtime** (file `backend/yolov8n.onnx`, khoảng 13MB), không cần PyTorch lúc chạy. Đo trên máy: bản dùng PyTorch tốn khoảng 540 đến 850MB RAM, vượt 512MB của gói Free; bản ONNX chỉ khoảng 300MB lúc xử lý video.
+
+Muốn tạo lại file model (cần máy có `ultralytics`):
+
+```
+pip install ultralytics onnx
+yolo export model=yolov8n.pt format=onnx opset=12 simplify=True
+mv yolov8n.onnx backend/
+```
+
 ## Giới hạn của gói Free
 
-- **CPU yếu (0.1 CPU), RAM 512MB:** chỉ chạy suy luận bằng CPU với model nhỏ `yolov8n`. Ảnh mất vài giây, video 5 giây có thể mất 1 đến vài phút.
+- **CPU yếu (0.1 CPU), RAM 512MB:** chỉ chạy suy luận bằng CPU với model nhỏ `yolov8n` (ONNX). Ảnh mất vài giây, video 5 giây có thể mất 1 đến vài phút.
 - **Ngủ khi rảnh:** backend tự ngủ sau 15 phút không có ai dùng. Lần gọi đầu tiên sau đó phải chờ khoảng 1 phút để khởi động lại.
 - **Kích thước:** ảnh/video tối đa 10MB, video MP4 tối đa 5 giây và 1280x720.
 - **Bộ nhớ tạm:** file upload chỉ lưu tạm trong lúc xử lý rồi xoá, không lưu lại giữa các lần gọi.
