@@ -250,10 +250,10 @@ async def detect_image(
             status_code=400, detail="Confidence must be between 0 and 1."
         )
 
-    if file.content_type not in ["image/jpeg", "image/png", "image/jpg"]:
+    if file.content_type not in ["image/jpeg", "image/png", "image/jpg", "image/webp"]:
         raise HTTPException(
             status_code=400,
-            detail="Invalid file type. Only JPG, JPEG, and PNG are supported.",
+            detail="Invalid file type. Only JPG, PNG and WEBP are supported.",
         )
 
     detector = require_model()

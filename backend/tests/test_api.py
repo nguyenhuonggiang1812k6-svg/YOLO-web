@@ -1,6 +1,9 @@
 import base64
 import os
 
+import cv2
+import numpy as np
+
 
 def test_health_ok(client):
     response = client.get("/health")
@@ -25,6 +28,19 @@ def test_detect_image_valid(client, bus_jpg_bytes):
     assert any(d["class_name"] == "person" for d in body["detections"])
     annotated = base64.b64decode(body["annotated_image_base64"])
     assert annotated[:2] == b"\xff\xd8"
+
+
+def test_detect_image_accepts_webp(client, bus_jpg_bytes):
+    # The upload box advertises WEBP, so the API must accept it.
+    img = cv2.imdecode(np.frombuffer(bus_jpg_bytes, np.uint8), cv2.IMREAD_COLOR)
+    ok, webp = cv2.imencode(".webp", img)
+    assert ok
+    response = client.post(
+        "/api/detect/image",
+        files={"file": ("bus.webp", webp.tobytes(), "image/webp")},
+    )
+    assert response.status_code == 200
+    assert response.json()["total_detections"] > 0
 
 
 def test_detect_image_rejects_text_file(client):
