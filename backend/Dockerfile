@@ -23,9 +23,9 @@ USER appuser
 
 EXPOSE 8000
 
-# Healthcheck qua endpoint /health đã làm ở tuần 2
+# Healthcheck qua /ready: chỉ "khoẻ" khi model đã nạp xong
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD curl -f http://localhost:${PORT:-8000}/health || exit 1
+  CMD curl -f http://localhost:${PORT:-8000}/ready || exit 1
 
 # Render cấp cổng qua biến PORT; chạy ở máy thì mặc định 8000
 CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]

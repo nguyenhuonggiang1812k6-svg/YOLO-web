@@ -4,7 +4,7 @@
 
 | Dịch vụ | Loại | Gói | Ghi chú |
 |---|---|---|---|
-| `yolo-web-backend` | Web Service (Docker, thư mục `backend/`) | Free, Singapore | FastAPI + YOLOv8n, health check `/health`, giới hạn hiện tại ở `/api/limits` |
+| `yolo-web-backend` | Web Service (Docker, thư mục `backend/`) | Free, Singapore | FastAPI + YOLOv8n, health check `/ready`, giới hạn hiện tại ở `/api/limits`, số liệu ở `/api/metrics` |
 | `yolo-web-frontend` | Static Site (thư mục `frontend/`) | Free (CDN) | React build bằng `npm ci && npm run build`, xuất bản `dist/` |
 
 ## Triển khai lần đầu
@@ -20,6 +20,7 @@
    - Frontend → **Environment** → sửa `VITE_API_URL` thành link backend thật → chọn **Save, rebuild, and deploy** (biến `VITE_` chỉ được đọc lúc build, nên frontend phải build lại).
 6. Kiểm tra:
    - `https://<backend>/health` trả về `{"status":"healthy"}`.
+   - `https://<backend>/ready` trả về `{"status":"ready","model":"yolov8n.onnx"}`.
    - Mở link frontend, nhận diện một ảnh và một video MP4 ngắn (≤ 5 giây).
 
 ## Biến môi trường
@@ -31,6 +32,7 @@
 | `MAX_UPLOAD_SIZE_MB` | backend | `10` | `20` | File lớn hơn bị trả lỗi 413 |
 | `MAX_VIDEO_SECONDS` | backend | `5` | `10` | Video dài hơn bị trả lỗi 400 |
 | `VIDEO_FRAME_STEP` | backend | `3` | `1` | Chỉ nhận diện 1 trên N khung hình để chạy kịp trên CPU yếu |
+| `LOG_LEVEL` | backend | `INFO` | `INFO` | Mức log: `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 | `CORS_ORIGINS` | backend | link frontend | `http://localhost:5173,http://localhost:3000` | Domain được phép gọi API |
 | `VITE_API_URL` | frontend (lúc build) | link backend | trống (cùng domain) | Địa chỉ backend mà trình duyệt gọi tới |
 
@@ -42,7 +44,9 @@ Cả 2 dịch vụ dùng `autoDeployTrigger: checksPass`: khi có commit mới t
 
 ## Health check và triển khai an toàn
 
-Render gọi `/health` của backend. Bản mới chỉ nhận traffic khi `/health` trả 200. Nếu bản mới build lỗi hoặc không khoẻ, Render giữ nguyên bản đang chạy (bản cũ không bị thay).
+Render gọi `/ready` của backend. `/ready` chỉ trả 200 khi model đã nạp xong, nên bản mới thiếu file model sẽ không nhận traffic. Nếu bản mới build lỗi hoặc không sẵn sàng, Render giữ nguyên bản đang chạy (bản cũ không bị thay).
+
+`/health` vẫn còn, chỉ cho biết tiến trình đang sống. Khác nhau giữa 2 endpoint và cách đọc log, số liệu: xem [troubleshooting.md](troubleshooting.md).
 
 ## Rollback (quay về bản trước)
 

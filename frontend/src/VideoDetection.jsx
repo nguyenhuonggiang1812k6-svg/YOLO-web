@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
-import { API_BASE } from "./api";
+import { API_BASE, describeError } from "./api";
 
 export default function VideoDetection() {
   const [file, setFile] = useState(null);
@@ -106,21 +106,7 @@ export default function VideoDetection() {
 
     } catch (err) {
       console.error(err);
-
-      let message = "Không thể xử lý video.";
-
-      if (err.response?.data instanceof Blob) {
-        try {
-          const data = JSON.parse(
-            await err.response.data.text()
-          );
-          message = data.detail || message;
-        } catch {
-          message = `Lỗi HTTP ${err.response.status}`;
-        }
-      }
-
-      setError(message);
+      setError(await describeError(err, "Không thể xử lý video."));
 
     } finally {
       setLoading(false);

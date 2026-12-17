@@ -7,9 +7,12 @@
 
 - Trang web: https://yolo-web-frontend.onrender.com
 - Health check backend: https://yolo-web-backend.onrender.com/health
+- Backend sẵn sàng (model đã nạp): https://yolo-web-backend.onrender.com/ready
 - Giới hạn hiện tại của backend: https://yolo-web-backend.onrender.com/api/limits
+- Số liệu (số request, tỉ lệ lỗi, độ trễ, RAM): https://yolo-web-backend.onrender.com/api/metrics
 
 Cách triển khai, biến môi trường, rollback: xem [docs/deployment.md](docs/deployment.md).
+Đọc log, theo dõi và xử lý lỗi thường gặp: xem [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Giới hạn
 
