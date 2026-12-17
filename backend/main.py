@@ -113,14 +113,22 @@ async def request_context(request: Request, call_next):
     latency_ms = round((time.perf_counter() - start) * 1000, 1)
     response.headers["X-Request-ID"] = request_id
 
-    route = getattr(request.scope.get("route"), "path", request.url.path)
+    matched = request.scope.get("route")
+    route = getattr(matched, "path", request.url.path)
+    # Paths outside /api/ that match no route are browsers asking for
+    # /favicon.ico, platform probes of "/" and bots: not API traffic.
+    outside_api = matched is None and not request.url.path.startswith("/api/")
     if route not in UNCOUNTED_ROUTES:
-        metrics.record(response.status_code, latency_ms)
-        level = (
-            logging.ERROR if response.status_code >= 500
-            else logging.WARNING if response.status_code >= 400
-            else logging.INFO
-        )
+        if outside_api:
+            metrics.record_unmatched()
+            level = logging.INFO
+        else:
+            metrics.record(response.status_code, latency_ms)
+            level = (
+                logging.ERROR if response.status_code >= 500
+                else logging.WARNING if response.status_code >= 400
+                else logging.INFO
+            )
         access_log.log(
             level,
             "request",

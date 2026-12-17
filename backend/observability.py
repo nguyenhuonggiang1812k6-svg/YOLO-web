@@ -86,6 +86,7 @@ class Metrics:
         self.requests_total = 0
         self.client_errors_total = 0
         self.server_errors_total = 0
+        self.unmatched_requests_total = 0
         self.latency_sum_ms = 0.0
         self.latency_max_ms = 0.0
         self.recent_latencies = deque(maxlen=window)
@@ -100,6 +101,10 @@ class Metrics:
         self.latency_max_ms = max(self.latency_max_ms, latency_ms)
         self.recent_latencies.append(latency_ms)
 
+    def record_unmatched(self) -> None:
+        """A request outside the API that matched no route (favicon, probes, bots)."""
+        self.unmatched_requests_total += 1
+
     def snapshot(self) -> dict:
         total = self.requests_total
         recent = sorted(self.recent_latencies)
@@ -110,6 +115,7 @@ class Metrics:
             "requests_total": total,
             "client_errors_total": self.client_errors_total,
             "server_errors_total": self.server_errors_total,
+            "unmatched_requests_total": self.unmatched_requests_total,
             "error_rate": round(errors / total, 4) if total else 0.0,
             "latency_ms": {
                 "avg": round(self.latency_sum_ms / total, 1) if total else 0.0,

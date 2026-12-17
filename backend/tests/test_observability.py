@@ -240,6 +240,35 @@ def test_metrics_ignore_health_checks(client):
     assert client.get("/api/metrics").json()["requests_total"] == before
 
 
+def test_non_api_paths_with_no_route_are_not_counted_as_errors(client):
+    # Incident 2026-12-17: browsers ask for /favicon.ico and Render probes "/",
+    # which made error_rate 0.8 with no real user errors.
+    before = client.get("/api/metrics").json()
+    client.get("/favicon.ico")
+    client.get("/")
+    client.head("/")
+    after = client.get("/api/metrics").json()
+    assert after["requests_total"] == before["requests_total"]
+    assert after["client_errors_total"] == before["client_errors_total"]
+    assert after["unmatched_requests_total"] == before["unmatched_requests_total"] + 3
+
+
+def test_unknown_api_path_still_counts_as_client_error(client):
+    # A wrong /api/ path is a real bug (for example the frontend calls a bad URL).
+    before = client.get("/api/metrics").json()
+    assert client.get("/api/detect/nope").status_code == 404
+    after = client.get("/api/metrics").json()
+    assert after["requests_total"] == before["requests_total"] + 1
+    assert after["client_errors_total"] == before["client_errors_total"] + 1
+
+
+def test_non_api_unmatched_request_is_logged_at_info(client, logs):
+    client.get("/favicon.ico")
+    (record,) = _access(logs, "/favicon.ico")
+    assert record.levelno == logging.INFO
+    assert record.status == 404
+
+
 def test_access_log_level_follows_status(client, logs):
     client.post("/api/detect/image", files={"file": ("x.txt", b"x", "text/plain")})
     (record,) = _access(logs, "/api/detect/image")
