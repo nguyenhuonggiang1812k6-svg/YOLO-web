@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import { API_BASE, describeError } from "./api";
+import { ClassPicker, CountTable } from "./CountPanel";
+import { ALL_CLASS_IDS, parseSummaryHeader } from "./counting";
 
 export default function VideoDetection() {
   const [file, setFile] = useState(null);
@@ -11,6 +13,8 @@ export default function VideoDetection() {
   const [error, setError] = useState("");
   const [frames, setFrames] = useState(0);
   const [detections, setDetections] = useState(0);
+  const [classes, setClasses] = useState(ALL_CLASS_IDS);
+  const [summary, setSummary] = useState(null);
   // Giới hạn lấy từ backend (trên cloud nhỏ hơn ở máy); giá trị mặc định = chạy ở máy
   const [limits, setLimits] = useState({
     max_upload_mb: 20,
@@ -47,6 +51,7 @@ export default function VideoDetection() {
     setError("");
     setFrames(0);
     setDetections(0);
+    setSummary(null);
 
     if (!selected) return;
 
@@ -75,6 +80,7 @@ export default function VideoDetection() {
     setResult(null);
     setFrames(0);
     setDetections(0);
+    setSummary(null);
 
     const formData = new FormData();
     formData.append("file", file);
@@ -84,7 +90,7 @@ export default function VideoDetection() {
         `${API_BASE}/api/detect/video`,
         formData,
         {
-          params: { confidence },
+          params: { confidence, classes: classes.join(",") },
           responseType: "blob"
         }
       );
@@ -104,6 +110,8 @@ export default function VideoDetection() {
         response.headers["x-total-detections"] || 0
       );
 
+      setSummary(parseSummaryHeader(response.headers["x-detection-summary"]));
+
     } catch (err) {
       console.error(err);
       setError(await describeError(err, "Không thể xử lý video."));
@@ -121,7 +129,7 @@ export default function VideoDetection() {
       fontFamily: "Arial"
     }}>
 
-      <h1>Nhận diện vật thể trong video</h1>
+      <h1>Đếm người và phương tiện trong video</h1>
 
       <p>
         MP4, tối đa {limits.max_video_seconds} giây, {limits.max_upload_mb} MB
@@ -134,6 +142,10 @@ export default function VideoDetection() {
         onChange={handleFile}
         disabled={loading}
       />
+
+      <div style={{ margin: "20px 0", maxWidth: 420 }}>
+        <ClassPicker selected={classes} onChange={setClasses} disabled={loading} />
+      </div>
 
       <div style={{ margin: "20px 0" }}>
         <p>Độ tin cậy: {confidence.toFixed(2)}</p>
@@ -211,6 +223,15 @@ export default function VideoDetection() {
               >
                 Tải video kết quả
               </a>
+
+              {summary && (
+                <CountTable
+                  mode="video"
+                  summary={summary}
+                  fileName={file?.name}
+                  confidence={confidence}
+                />
+              )}
             </>
           )}
         </div>

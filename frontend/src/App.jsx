@@ -2,6 +2,8 @@ import VideoDetection from "./VideoDetection";
 import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import { API_BASE, describeError } from './api';
+import { ClassPicker, CountTable } from './CountPanel';
+import { ALL_CLASS_IDS } from './counting';
 
 const css = `
 .od { --bg:#eef1ee; --panel:#fff; --ink:#18241f; --muted:#5d6b64; --line:#d7ded9; --accent:#0f766e; --accent-d:#0b5a54; --warn:#b42318;
@@ -56,6 +58,8 @@ function ImageDetection() {
   const [inferenceTime, setInferenceTime] = useState(null);
   const [error, setError] = useState(null);
   const [dragOver, setDragOver] = useState(false);
+  const [classes, setClasses] = useState(ALL_CLASS_IDS);
+  const [counts, setCounts] = useState(null);
   const inputRef = useRef(null);
 
   // Xử lý khi người dùng chọn file ảnh
@@ -65,6 +69,7 @@ function ImageDetection() {
       setPreviewUrl(URL.createObjectURL(file));
       setResultImage(null);
       setInferenceTime(null);
+      setCounts(null);
       setError(null);
     }
   };
@@ -96,12 +101,13 @@ function ImageDetection() {
     `${API_BASE}/api/detect/image`,
     formData,
     {
-      params: { confidence: confidence }
+      params: { confidence: confidence, classes: classes.join(",") }
     }
   );
 
   setResultImage(response.data.annotated_image_base64);
   setInferenceTime(response.data.processing_time_seconds);
+  setCounts(response.data.counts);
     } catch (error) {
       console.error("Lỗi khi gọi backend:", error);
       setError(await describeError(error, "Không thể xử lý ảnh."));
@@ -119,8 +125,8 @@ function ImageDetection() {
       <style>{css}</style>
       <div className="od-wrap">
         <header className="od-head">
-          <h1>Nhận diện vật thể</h1>
-          <p>Tải ảnh lên, chọn độ tin cậy và xem YOLO đánh dấu các vật thể trong ảnh.</p>
+          <h1>Đếm người và phương tiện</h1>
+          <p>Tải ảnh lên, chọn loại cần đếm và độ tin cậy. YOLO sẽ đánh dấu và đếm từng loại trong ảnh.</p>
         </header>
 
         <div className="od-grid">
@@ -144,6 +150,7 @@ function ImageDetection() {
               <input ref={inputRef} type="file" accept="image/*" onChange={handleFileChange} hidden />
             </div>
 
+            <ClassPicker selected={classes} onChange={setClasses} disabled={loading} />
             <div>
               <div className="od-row">
                 <label className="od-label" htmlFor="conf">Độ tin cậy tối thiểu</label>
@@ -203,6 +210,14 @@ function ImageDetection() {
                 </div>
               </div>
             </div>
+            {counts && (
+              <CountTable
+                mode="image"
+                counts={counts}
+                fileName={selectedFile?.name}
+                confidence={confidence}
+              />
+            )}
           </section>
         </div>
       </div>
