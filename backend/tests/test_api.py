@@ -73,7 +73,7 @@ def test_settings_defaults():
         [sys.executable, "-c", code],
         env=clean_env, capture_output=True, text=True, check=True,
     ).stdout.split()[-3:]
-    assert out == ["yolov8n.pt", "0.25", str(20 * 1024 * 1024)]
+    assert out == ["yolov8n.onnx", "0.25", str(20 * 1024 * 1024)]
 
 
 def test_detect_image_too_large_returns_413(client, bus_jpg_bytes, monkeypatch):
@@ -121,7 +121,9 @@ def test_cors_blocks_other_origin(client):
 
 def _make_mp4(path, frames=10, fps=10):
     import cv2
-    from ultralytics.utils import ASSETS
+    from pathlib import Path
+
+    ASSETS = Path(__file__).parent / "assets"
 
     img = cv2.resize(cv2.imread(str(ASSETS / "bus.jpg")), (320, 240))
     writer = cv2.VideoWriter(
@@ -160,3 +162,60 @@ def test_detect_video_returns_browser_playable_h264(client, tmp_path):
     info = _video_codec(out)
     assert "Video: h264" in info
     assert "yuv420p" in info
+
+
+def test_video_settings_defaults():
+    import subprocess
+    import sys
+
+    code = "import main; print(main.MAX_VIDEO_SECONDS, main.VIDEO_FRAME_STEP)"
+    clean_env = {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "")}
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        env=clean_env, capture_output=True, text=True, check=True,
+    ).stdout.split()[-2:]
+    assert out == ["10", "1"]
+
+
+def test_detect_video_rejects_longer_than_max_seconds(client, tmp_path, monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "MAX_VIDEO_SECONDS", 1)
+    clip = _make_mp4(tmp_path / "long.mp4", frames=20, fps=10)
+    response = client.post(
+        "/api/detect/video",
+        files={"file": ("long.mp4", clip, "video/mp4")},
+    )
+    assert response.status_code == 400
+    assert "1 seconds" in response.json()["detail"]
+
+
+def test_detect_video_frame_step_skips_frames(client, tmp_path, monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "VIDEO_FRAME_STEP", 3)
+    clip = _make_mp4(tmp_path / "clip.mp4", frames=10, fps=10)
+    response = client.post(
+        "/api/detect/video",
+        files={"file": ("clip.mp4", clip, "video/mp4")},
+    )
+    assert response.status_code == 200
+    assert response.headers["x-processed-frames"] == "4"
+    out = tmp_path / "out.mp4"
+    out.write_bytes(response.content)
+    assert "Video: h264" in _video_codec(out)
+
+
+def test_limits_endpoint_reports_current_settings(client, monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 10 * 1024 * 1024)
+    monkeypatch.setattr(main, "MAX_VIDEO_SECONDS", 5)
+    response = client.get("/api/limits")
+    assert response.status_code == 200
+    assert response.json() == {
+        "max_upload_mb": 10,
+        "max_video_seconds": 5,
+        "max_video_width": 1280,
+        "max_video_height": 720,
+    }

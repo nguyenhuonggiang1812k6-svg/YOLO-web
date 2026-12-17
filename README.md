@@ -1,2 +1,18 @@
 # YOLO-web
 [![CI](https://github.com/nguyenhuonggiang1812k6-svg/YOLO-web/actions/workflows/ci.yml/badge.svg)](https://github.com/nguyenhuonggiang1812k6-svg/YOLO-web/actions/workflows/ci.yml)
+
+Ứng dụng web nhận diện vật thể trong ảnh và video bằng YOLOv8 (FastAPI + React).
+
+## Bản chạy trên cloud (Render)
+
+- Trang web: _(điền link frontend sau khi triển khai)_
+- Health check backend: _(điền link backend)_/health
+
+Cách triển khai, biến môi trường, rollback: xem [docs/deployment.md](docs/deployment.md).
+
+## Giới hạn
+
+- Gói Free của Render: CPU yếu, RAM 512MB, chỉ chạy model nhỏ `yolov8n` bằng CPU.
+- Backend ngủ sau 15 phút không dùng; lần mở đầu tiên sau đó chờ khoảng 1 phút.
+- Trên cloud: ảnh/video tối đa 10MB; video MP4 tối đa 5 giây, độ phân giải tối đa 1280x720, chỉ nhận diện 1 trên 3 khung hình.
+- Chạy ở máy (mặc định): tối đa 20MB, video 10 giây, nhận diện mọi khung hình.

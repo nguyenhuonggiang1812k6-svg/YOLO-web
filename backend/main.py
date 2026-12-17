@@ -13,11 +13,17 @@ from fastapi import FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
-from ultralytics import YOLO
 
-MODEL_NAME = os.getenv("MODEL_NAME", "yolov8n.pt")
+from detector import Detector
+
+MODEL_NAME = os.getenv("MODEL_NAME", "yolov8n.onnx")
 CONFIDENCE_DEFAULT = float(os.getenv("CONFIDENCE_DEFAULT", "0.25"))
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_SIZE_MB", "20")) * 1024 * 1024
+MAX_VIDEO_SECONDS = int(os.getenv("MAX_VIDEO_SECONDS", "10"))
+# Run YOLO on every Nth frame only: keeps short videos fast on a slow cloud CPU.
+VIDEO_FRAME_STEP = max(1, int(os.getenv("VIDEO_FRAME_STEP", "1")))
+MAX_VIDEO_WIDTH = 1280
+MAX_VIDEO_HEIGHT = 720
 CORS_ORIGINS = [
     origin.strip()
     for origin in os.getenv(
@@ -61,12 +67,25 @@ app.add_middleware(
     expose_headers=["X-Processed-Frames", "X-Total-Detections"],
 )
 
-model = YOLO(MODEL_NAME)
+model = Detector(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), MODEL_NAME)
+)
 
 
 @app.get("/health", status_code=status.HTTP_200_OK)
 async def health_check():
   return {"status": "healthy"}
+
+
+@app.get("/api/limits")
+async def limits():
+    """Current upload limits, so the frontend can show the right numbers."""
+    return {
+        "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024),
+        "max_video_seconds": MAX_VIDEO_SECONDS,
+        "max_video_width": MAX_VIDEO_WIDTH,
+        "max_video_height": MAX_VIDEO_HEIGHT,
+    }
 
 
 @app.post("/api/detect/image")
@@ -108,30 +127,25 @@ async def detect_image(
       )
 
     start_time = time.time()
-    results = model(img, conf=confidence)
+    dets = model.detect(img, conf=confidence)
     processing_time = time.time() - start_time
 
-    result = results[0]
-    detections = []
-    class_names = result.names
+    detections = [
+        {
+            "class_id": d.class_id,
+            "class_name": d.class_name,
+            "confidence": round(d.confidence, 4),
+            "box": {
+                "xmin": round(d.box[0], 2),
+                "ymin": round(d.box[1], 2),
+                "xmax": round(d.box[2], 2),
+                "ymax": round(d.box[3], 2),
+            },
+        }
+        for d in dets
+    ]
 
-    for box in result.boxes:
-      cls_id = int(box.cls[0])
-      conf = float(box.conf[0])
-      xyxy = box.xyxy[0].tolist()
-      detections.append({
-          "class_id": cls_id,
-          "class_name": class_names[cls_id],
-          "confidence": round(conf, 4),
-          "box": {
-              "xmin": round(xyxy[0], 2),
-              "ymin": round(xyxy[1], 2),
-              "xmax": round(xyxy[2], 2),
-              "ymax": round(xyxy[3], 2),
-          },
-      })
-
-    annotated_img = result.plot()
+    annotated_img = model.annotate(img, dets)
     _, encoded_img = cv2.imencode(".jpg", annotated_img)
     encoded_b64 = base64.b64encode(encoded_img).decode("utf-8")
 
@@ -209,18 +223,20 @@ def detect_video(
         width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
-        if width <= 0 or height <= 0 or width > 1280 or height > 720:
+        if width <= 0 or height <= 0 or width > MAX_VIDEO_WIDTH or height > MAX_VIDEO_HEIGHT:
             raise HTTPException(
                 status_code=400,
-                detail="Maximum resolution is 1280x720."
+                detail=f"Maximum resolution is {MAX_VIDEO_WIDTH}x{MAX_VIDEO_HEIGHT}."
             )
 
         fourcc = cv2.VideoWriter_fourcc(*"mp4v")
 
+        step = max(1, VIDEO_FRAME_STEP)
+
         writer = cv2.VideoWriter(
             output_path,
             fourcc,
-            fps,
+            max(1.0, fps / step),
             (width, height)
         )
 
@@ -231,6 +247,7 @@ def detect_video(
             )
 
         frames = 0
+        source_frames = 0
 
         while True:
             ret, frame = cap.read()
@@ -238,20 +255,21 @@ def detect_video(
             if not ret:
                 break
 
-            if frames >= int(fps * 10):
+            if source_frames >= int(fps * MAX_VIDEO_SECONDS):
                 raise HTTPException(
                     status_code=400,
-                    detail="Maximum video duration is 10 seconds."
+                    detail=f"Maximum video duration is {MAX_VIDEO_SECONDS} seconds."
                 )
 
-            results = model(frame, conf=confidence)
-            result = results[0]
+            source_frames += 1
 
-            for box in result.boxes:
-                class_id = int(box.cls[0])
-                counts[result.names[class_id]] += 1
+            if (source_frames - 1) % step != 0:
+                continue
 
-            annotated_frame = result.plot()
+            dets = model.detect(frame, conf=confidence)
+            counts.update(d.class_name for d in dets)
+
+            annotated_frame = model.annotate(frame, dets)
             writer.write(annotated_frame)
 
             frames += 1

@@ -1,9 +1,7 @@
 FROM python:3.10-slim
 
-# Cài đặt thư viện hệ thống cần thiết cho OpenCV/YOLO và curl cho healthcheck
+# curl cho healthcheck (OpenCV bản headless không cần thư viện đồ hoạ)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgl1 \
-    libglib2.0-0 \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -16,7 +14,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy toàn bộ mã nguồn backend
+# Copy mã nguồn backend và model yolov8n.onnx (chạy bằng ONNX Runtime, không cần torch)
 COPY . .
 
 # Cấp quyền cho appuser
@@ -27,6 +25,7 @@ EXPOSE 8000
 
 # Healthcheck qua endpoint /health đã làm ở tuần 2
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD curl -f http://localhost:8000/health || exit 1
+  CMD curl -f http://localhost:${PORT:-8000}/health || exit 1
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Render cấp cổng qua biến PORT; chạy ở máy thì mặc định 8000
+CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]
