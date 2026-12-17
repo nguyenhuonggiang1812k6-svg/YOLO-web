@@ -5,8 +5,9 @@
 
 ## Bản chạy trên cloud (Render)
 
-- Trang web: _(điền link frontend sau khi triển khai)_
-- Health check backend: _(điền link backend)_/health
+- Trang web: https://yolo-web-frontend.onrender.com
+- Health check backend: https://yolo-web-backend.onrender.com/health
+- Giới hạn hiện tại của backend: https://yolo-web-backend.onrender.com/api/limits
 
 Cách triển khai, biến môi trường, rollback: xem [docs/deployment.md](docs/deployment.md).
 
