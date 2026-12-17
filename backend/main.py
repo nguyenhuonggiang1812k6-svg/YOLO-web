@@ -1,4 +1,5 @@
 import base64
+import json
 import logging
 import os
 import shutil
@@ -38,6 +39,9 @@ CORS_ORIGINS = [
 ]
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 
+# Use case: count people and vehicles. Other COCO classes are ignored.
+TARGET_CLASSES = ("person", "bicycle", "car", "motorcycle", "bus", "truck")
+
 setup_logging(LOG_LEVEL)
 app_log = logging.getLogger("yolo.app")
 access_log = logging.getLogger("yolo.access")
@@ -54,6 +58,25 @@ def cleanup_temp_dir(path: str) -> None:
         pass
     except OSError as exc:
         app_log.warning("temp_cleanup_failed", extra={"error": type(exc).__name__})
+
+def parse_classes(raw: str | None) -> list[str]:
+    """Turn the `classes` query value into a list of target classes, in a fixed order."""
+    allowed = ", ".join(TARGET_CLASSES)
+    if raw is None:
+        return list(TARGET_CLASSES)
+    names = {name.strip().lower() for name in raw.split(",") if name.strip()}
+    if not names:
+        raise HTTPException(
+            status_code=400, detail=f"Choose at least one class: {allowed}."
+        )
+    unknown = sorted(names - set(TARGET_CLASSES))
+    if unknown:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown class: {', '.join(unknown)}. Allowed: {allowed}.",
+        )
+    return [name for name in TARGET_CLASSES if name in names]
+
 
 def transcode_to_h264(src: str, dst: str, request_id: str | None = None) -> None:
     """Re-encode an OpenCV mp4v file to H.264 so browsers can play it."""
@@ -151,7 +174,9 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Processed-Frames", "X-Total-Detections", "X-Request-ID"],
+    expose_headers=[
+        "X-Processed-Frames", "X-Total-Detections", "X-Detection-Summary", "X-Request-ID",
+    ],
 )
 
 
@@ -246,6 +271,7 @@ async def detect_image(
     request: Request,
     file: UploadFile = File(...),
     confidence: float | None = None,
+    classes: str | None = None,
 ):
     log_fields = request.state.log_fields
     log_fields.update(media_type=file.content_type, model=MODEL_NAME)
@@ -257,6 +283,8 @@ async def detect_image(
         raise HTTPException(
             status_code=400, detail="Confidence must be between 0 and 1."
         )
+
+    selected = parse_classes(classes)
 
     if file.content_type not in ["image/jpeg", "image/png", "image/jpg", "image/webp"]:
         raise HTTPException(
@@ -282,7 +310,7 @@ async def detect_image(
 
     try:
         start_time = time.time()
-        dets = detector.detect(img, conf=confidence)
+        dets = [d for d in detector.detect(img, conf=confidence) if d.class_name in selected]
         processing_time = time.time() - start_time
         annotated_img = detector.annotate(img, dets)
     except Exception:
@@ -307,12 +335,18 @@ async def detect_image(
         for d in dets
     ]
 
+    counts = {name: 0 for name in selected}
+    for d in dets:
+        counts[d.class_name] += 1
+
     _, encoded_img = cv2.imencode(".jpg", annotated_img)
     encoded_b64 = base64.b64encode(encoded_img).decode("utf-8")
 
     return JSONResponse(content={
         "filename": file.filename,
         "processing_time_seconds": round(processing_time, 4),
+        "classes": selected,
+        "counts": counts,
         "total_detections": len(detections),
         "detections": detections,
         "annotated_image_base64": encoded_b64,
@@ -323,7 +357,8 @@ async def detect_image(
 def detect_video(
     request: Request,
     file: UploadFile = File(...),
-    confidence: float | None = None
+    confidence: float | None = None,
+    classes: str | None = None,
 ):
     log_fields = request.state.log_fields
     log_fields.update(media_type=file.content_type, model=MODEL_NAME)
@@ -343,6 +378,8 @@ def detect_video(
             detail="Invalid confidence."
         )
 
+    selected = parse_classes(classes)
+
     detector = require_model()
 
     temp_dir = tempfile.mkdtemp()
@@ -352,6 +389,7 @@ def detect_video(
     cap = None
     writer = None
     counts = Counter()
+    peak = {name: 0 for name in selected}
 
     try:
         contents = file.file.read(MAX_UPLOAD_BYTES + 1)
@@ -429,7 +467,10 @@ def detect_video(
                 continue
 
             try:
-                dets = detector.detect(frame, conf=confidence)
+                dets = [
+                    d for d in detector.detect(frame, conf=confidence)
+                    if d.class_name in selected
+                ]
                 annotated_frame = detector.annotate(frame, dets)
             except Exception:
                 app_log.exception(
@@ -437,7 +478,10 @@ def detect_video(
                     extra={"request_id": request.state.request_id},
                 )
                 raise HTTPException(status_code=500, detail="Detection failed.")
-            counts.update(d.class_name for d in dets)
+            in_frame = Counter(d.class_name for d in dets)
+            counts.update(in_frame)
+            for name in selected:
+                peak[name] = max(peak[name], in_frame[name])
             writer.write(annotated_frame)
 
             frames += 1
@@ -454,6 +498,13 @@ def detect_video(
         log_fields["frames"] = frames
         log_fields["detections"] = sum(counts.values())
 
+        summary = {
+            "classes": selected,
+            "frames": frames,
+            "max_per_frame": peak,
+            "avg_per_frame": {name: round(counts[name] / frames, 2) for name in selected},
+        }
+
         playable_path = os.path.join(temp_dir, "output_h264.mp4")
         transcode_to_h264(output_path, playable_path, request.state.request_id)
 
@@ -463,7 +514,8 @@ def detect_video(
             filename="detected_video.mp4",
             headers={
                 "X-Processed-Frames": str(frames),
-                "X-Total-Detections": str(sum(counts.values()))
+                "X-Total-Detections": str(sum(counts.values())),
+                "X-Detection-Summary": json.dumps(summary, separators=(",", ":")),
             },
             background=BackgroundTask(cleanup_temp_dir, temp_dir)
         )
