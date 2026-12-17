@@ -30,7 +30,7 @@ Code mới không lên Render → xem CI (mục 4.7)
 
 4. **Sửa:** sửa đúng tầng bị lỗi (cấu hình Render, code, dữ liệu đầu vào).
 5. **Kiểm tra lại:** chạy lại đúng thao tác ở bước 1, xem log có dòng status 200 với mã yêu cầu mới. Nếu sửa code: thêm test tái hiện lỗi trước (test phải đỏ), sửa, test xanh.
-6. **Ghi lại:** viết ngắn gọn vào báo cáo sự cố `docs/incident-report.md` (triệu chứng, bằng chứng, nguyên nhân, cách sửa, cách phòng tránh).
+6. **Ghi lại:** viết ngắn gọn vào báo cáo sự cố, theo mẫu [incident-report.md](incident-report.md) (triệu chứng, bằng chứng, nguyên nhân, cách sửa, cách phòng tránh).
 
 ## 2. Lần theo một request bị lỗi
 
@@ -74,6 +74,8 @@ Các sự kiện khác trong log (`logger: yolo.app`): `startup` (mỗi lần kh
 | Model sẵn sàng chưa | `GET /ready` (200 = sẵn sàng, 503 = chưa) |
 
 Số liệu trong `/api/metrics` nằm trong bộ nhớ, sẽ về 0 khi backend khởi động lại. Các request tới `/health`, `/ready`, `/api/metrics` không được đếm.
+
+Request ngoài `/api/` mà không khớp đường dẫn nào (trình duyệt xin `/favicon.ico`, Render gõ thử `/`, bot dò đường dẫn) không tính vào `requests_total` và `error_rate`. Chúng được đếm riêng ở `unmatched_requests_total` và ghi log mức INFO. Gọi sai đường dẫn trong `/api/` thì vẫn tính là lỗi 4xx. Lý do: xem [incident-report.md](incident-report.md).
 
 `/health` = server còn sống. `/ready` = model đã nạp, nhận request được. Render kiểm tra sức khoẻ qua `/ready`: bản deploy mới không nạp được model sẽ không thay bản cũ.
 
