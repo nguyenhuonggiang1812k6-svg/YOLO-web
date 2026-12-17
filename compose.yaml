@@ -13,6 +13,7 @@ services:
       - MAX_UPLOAD_SIZE_MB=${MAX_UPLOAD_SIZE_MB:-20}
       - MAX_VIDEO_SECONDS=${MAX_VIDEO_SECONDS:-10}
       - VIDEO_FRAME_STEP=${VIDEO_FRAME_STEP:-1}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
     networks:
       - yolo-net
