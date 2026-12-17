@@ -6,7 +6,7 @@
 | Dịch vụ | `yolo-web-backend` trên Render |
 | Mức độ | Thấp: người dùng không bị ảnh hưởng, nhưng số liệu theo dõi báo sai |
 | Phát hiện bởi | Kiểm tra `/api/metrics` sau khi triển khai |
-| Trạng thái | Đã tìm ra nguyên nhân, đã sửa và có test |
+| Trạng thái | Đã sửa (PR #13), đã kiểm tra trên Render, đã khởi động lại có kiểm soát |
 
 ## 1. Triệu chứng
 
@@ -32,8 +32,9 @@ Tức là 80% request bị lỗi, trong khi trang web vẫn nhận diện ảnh 
    | 17:25:33 | `GET /favicon.ico` | 404 | 0.5 ms |
    | 17:25:57 | `GET /favicon.ico` | 404 | 0.5 ms |
 
-   Bản triển khai trước đó (`prwc4`, 17:18) cũng có đúng mẫu này: `HEAD /`, `GET /`, rồi `GET /favicon.ico`.
-3. **Tái hiện trên máy:** chạy backend, gọi `GET /favicon.ico` hai lần rồi xem `/api/metrics`: `requests_total: 2, client_errors_total: 2, error_rate: 1.0`.
+   Bản triển khai trước đó (`prwc4`, 17:18) cũng có đúng mẫu này: `HEAD /`, `GET /`, rồi `GET /favicon.ico`. Trang **Deploys** của Render cho thấy PR #12 được triển khai 2 lần (một lần do Blueprint, một lần do Auto-Deploy), nên mới có 2 bản `prwc4` và `6nfdl`.
+3. **Sau khi backend ngủ dậy:** lúc 17:47 (gói Free tự tắt sau 15 phút không dùng), `/api/metrics` báo `uptime_seconds: 33.6`, `requests_total: 6`, `client_errors_total: 6`, `error_rate: 1.0`, độ trễ lớn nhất 0.5 ms. Mới chạy 33 giây đã "100% lỗi", cùng một kiểu.
+4. **Tái hiện trên máy:** chạy backend, gọi `GET /favicon.ico` hai lần rồi xem `/api/metrics`: `requests_total: 2, client_errors_total: 2, error_rate: 1.0`.
 
 ## 3. Khoanh vùng
 
@@ -78,13 +79,20 @@ Test thứ nhất và thứ ba đã đỏ trước khi sửa và xanh sau khi s�
 
 ## 7. Kiểm tra sau khi triển khai và khởi động lại có kiểm soát
 
-Sau khi bản sửa lên Render:
+**Bản sửa trên Render** (PR #13, commit `7ea972c`, triển khai bằng Auto-Deploy sau khi CI xanh):
 
-1. Mở `/ready`: phải trả `{"status":"ready",...}`.
-2. Mở `/api/metrics` vài lần (trình duyệt sẽ xin `/favicon.ico` mỗi lần): `client_errors_total` phải giữ ở 0, `unmatched_requests_total` tăng dần.
-3. Khởi động lại có kiểm soát: Render → backend → **Manual Deploy** → **Restart service**. Sau khoảng 1 phút: `/ready` trả 200 trở lại, `uptime_seconds` về gần 0, Logs có thêm một dòng `startup` và `model_loaded`, nhận diện ảnh trên web vẫn chạy.
+- 19:30, `/api/metrics`: `requests_total: 0`, `client_errors_total: 0`, `error_rate: 0.0`, `unmatched_requests_total: 2`. Các request favicon giờ được đếm riêng, không còn bị tính là lỗi.
 
-Kết quả thực tế được ghi bổ sung vào cuối báo cáo này.
+**Khởi động lại có kiểm soát** (Render → backend → **Manual Deploy** → **Restart service**, lúc khoảng 19:33):
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Render báo | "Your server has successfully restarted" |
+| `/ready` | `{"status": "ready", "model": "yolov8n.onnx"}` |
+| `/api/metrics` | `uptime_seconds: 83.6` (bộ đếm đã về 0 vì vừa khởi động lại), `model_loaded: true`, `error_rate: 0.0`, RAM 131 MB |
+| Trang web thật | Nhận diện một ảnh trên `yolo-web-frontend.onrender.com`: ra 4 người, xử lý 1.0 giây |
+
+Kết luận: dịch vụ lên lại bình thường sau khi khởi động lại, không cần làm gì thêm.
 
 ## 8. Phòng tránh
 
