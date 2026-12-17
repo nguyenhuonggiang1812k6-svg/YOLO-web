@@ -1,7 +1,7 @@
 import VideoDetection from "./VideoDetection";
 import React, { useState, useRef } from 'react';
 import axios from 'axios';
-import { API_BASE } from './api';
+import { API_BASE, describeError } from './api';
 
 const css = `
 .od { --bg:#eef1ee; --panel:#fff; --ink:#18241f; --muted:#5d6b64; --line:#d7ded9; --accent:#0f766e; --accent-d:#0b5a54; --warn:#b42318;
@@ -103,8 +103,8 @@ function ImageDetection() {
   setResultImage(response.data.annotated_image_base64);
   setInferenceTime(response.data.processing_time_seconds);
     } catch (error) {
-      console.error("Lỗi khi kết nối Backend:", error);
-      setError("Không thể kết nối đến Backend hoặc xử lý thất bại! Hãy đảm bảo FastAPI đang chạy ở port 8000.");
+      console.error("Lỗi khi gọi backend:", error);
+      setError(await describeError(error, "Không thể xử lý ảnh."));
     } finally {
       setLoading(false);
     }
